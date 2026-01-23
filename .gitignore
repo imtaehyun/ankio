@@ -1,0 +1,179 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+*-secret.*
+*_key.*
+# Updated: 2026-01-10
+!.moai/scripts/**
+*.secret.*
+# OS Files
+*-api-key.*
+# Version: 0.33.0
+# Private keys (specific patterns to avoid false positives)
+# Build Artifacts & Distribution
+[Dd]esktop.ini
+!.moai/config/
+!.moai/specs/
+.claude/settings.local.*.json
+*.njsproj
+.moai-backups/
+.uv-cache/
+!.moai/announcements/
+*.egg-info/
+.env
+# Mac
+htmlcov/
+# ===========================================
+*~
+.moai/logs/
+secret-*.*
+.coverage
+*_secret=*
+*.pem
+.turbo/
+.venv/
+.cursor/
+*.p12
+# Certificate files
+# Include tracked directories
+.claude/skills/*/secrets/
+.moai/*
+.uv_cache/
+.moai/docs/
+*.sublime-project
+node_modules/
+# Purpose: Essential patterns for user projects
+!.env.example
+# Exclude all .moai/* by default
+.env/
+.claude/.env.local*
+.moai/archive/
+*.egg
+# Credential patterns in environment files
+*.sublime-workspace
+!.moai/memory/**
+*.temp
+.moai/work/
+.AppleDouble
+.aws/config
+# ============================================
+.#*
+# Python Cache & Bytecode
+# Logs & Temporary Files
+Thumbs.db
+.DocumentRevisions-V100
+.github/workflows/*.yml.bak
+!.moai/config/**
+# Virtual Environments
+.ruff_cache/
+.moai/cache/
+*.tmp
+*.suo
+.next/
+.moai/scripts/__pycache__/
+*.sln
+*.db
+api-key-*
+*.bak
+secret-key-*
+!.moai/scripts/
+.pytest_cache/
+# IDE & Editors
+*-secret-key.*
+.claude/skills/*/.env*
+.moai/config/config.json
+.aws/credentials
+*.swo
+!.moai/specs/**
+*_token=*
+.moai/backups/
+# Claude Code Configuration
+# Build Tools & Frameworks
+.idea/
+.moai/temp/
+# Secrets and Credentials (CRITICAL)
+*.key.*
+.claude/skills/*/*/*secret*
+env/
+.claude/skills/*/*/*token*
+.moai/archived-skills/
+*.pyo
+.moai/scripts/sync-*.py
+coverage.json
+.moai/scripts/sync-*.sh
+!.moai/project/
+.TemporaryItems
+*_secret.*
+.moai/scripts/*sync*.sh
+*.pyc
+.moai/reports/
+*.dbm
+# FIXED: Issue #237 - Replaced overly broad *key* and *secret* patterns
+# Test Coverage
+.mypy_cache/
+# Skill-specific credentials
+*.sqlite
+.fseventsd
+.firebase/
+*-backup/
+.Trashes
+# MoAI-ADK Package Distribution .gitignore
+.VolumeIcon.icns
+*.sw?
+ehthumbs.db
+dist-ssr/
+.vercel/
+*.pyd
+.moai/scripts/phase*.py
+out/
+# Node.js (for docs/Nextra)
+# Windows
+.claude/settings.local.json
+# Backups
+*.tsbuildinfo
+.moai/error_logs/
+venv/
+.claude/local/
+# Exclude local-only directories
+.gitlab-ci.yml.bak
+# Deployment & CI/CD
+.directory
+# Cloud provider credentials
+.moai/analytics/
+# Exclude local development scripts
+.netlify/
+*.rdb
+*.sqlite3
+logs/
+.DS_Store
+*.backup/
+*-key.*
+.env.*
+!.moai/announcements/**
+.vscode/
+*.backup
+# Environment files
+.moai/scripts/phase*.sh
+*_backup_*/
+!.moai/memory/
+*.swp
+.nuxt/
+# .moai/ Directory Management
+private-key*
+.tscache/
+*.jks
+.LSOverride
+# Linux
+*.pfx
+!.moai/project/**
+.claude/skills/*/*/*key*
+# Legacy config format (migrated to YAML in v0.32.0)
+.Spotlight-V100
+*.log
