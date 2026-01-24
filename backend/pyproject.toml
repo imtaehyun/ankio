@@ -64,7 +64,7 @@ addopts = [
     "-v",
 ]
 
-[project.scripts]
+[tool.uv.tasks]
 test = "pytest"
 test-unit = "pytest -m unit"
 test-integration = "pytest -m integration"

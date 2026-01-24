@@ -280,9 +280,9 @@ async def delete_current_user(
 @router.delete("/{user_id}", response_model=MessageResponse)
 async def delete_user_by_admin(
     user_id: int,
-    permanent: bool = Query(False, description="Permanently delete user (cannot be undone)"),
     current_user: Annotated[User, Depends(get_current_superuser)],
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    permanent: bool = Query(False, description="Permanently delete user (cannot be undone)")
 ) -> MessageResponse:
     """
     Delete a user (admin only)
