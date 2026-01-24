@@ -60,16 +60,6 @@
       "permanent": true
     }
   ],
-  "env": {
-    "NEXT_PUBLIC_VERCEL_ENV": "@vercel-env"
-  },
-  "build": {
-    "env": {
-      "NEXT_PUBLIC_API_URL": "@production-api-url",
-      "NEXT_PUBLIC_CONVEX_URL": "@production-convex-url",
-      "NEXT_PUBLIC_SENTRY_DSN": "@sentry-dsn"
-    }
-  },
   "crons": [
     {
       "path": "/api/cron/health-check",
