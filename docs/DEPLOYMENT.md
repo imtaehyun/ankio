@@ -66,12 +66,29 @@ cp .env.production.template .env.production
 
 #### Vercel Environment Variables
 
+**⚠️ Important**: Environment variables should be set via Vercel dashboard, not in `vercel.json`.
+
+**Via Dashboard (Recommended)**:
+1. Go to Project Settings → Environment Variables
+2. Add required variables:
+   - `NEXT_PUBLIC_API_URL`
+   - `NEXT_PUBLIC_CONVEX_URL`
+   - `NEXT_PUBLIC_SENTRY_DSN`
+3. Select environment: Production, Preview, Development
+4. Click **Save**
+
+**Via CLI (Alternative)**:
 ```bash
 # Set production environment variables
 vercel env add NEXT_PUBLIC_API_URL production
 vercel env add NEXT_PUBLIC_CONVEX_URL production
 vercel env add NEXT_PUBLIC_SENTRY_DSN production
 ```
+
+**Hobby Plan Limitations**:
+- Environment variables cannot be referenced from `vercel.json` using `@secret` syntax
+- All secrets must be configured directly in Vercel dashboard
+- No programmatic secret management on Hobby plan
 
 #### Railway Environment Variables
 
@@ -104,14 +121,30 @@ vercel link
 vercel project edit
 ```
 
+**⚠️ Important: Configure Root Directory**
+
+Since this is a monorepo, you MUST configure the Root Directory in Vercel dashboard:
+
+1. Go to Project Settings → General
+2. Find **Root Directory** setting
+3. Set value to: `frontend`
+4. Click **Save**
+
+Without this setting, Vercel cannot find Next.js and deployment will fail.
+
 #### Deployment Configuration
 
-The `vercel.json` file configures:
-- Build settings
-- Environment variables
-- Headers and security
+The `frontend/vercel.json` file configures:
+- Headers and security (CSP, HSTS, X-Frame-Options)
 - Redirects and rewrites
-- Edge functions
+- Cron jobs (daily schedule only on Hobby plan)
+
+**Note**: Build settings are auto-detected by Vercel. Do not manually configure:
+- `buildCommand`
+- `installCommand`
+- `outputDirectory`
+
+These settings cause conflicts and should be left to auto-detection.
 
 ### Railway (Backend)
 
@@ -360,6 +393,39 @@ railway run alembic downgrade -1
 ## Troubleshooting
 
 ### Common Issues
+
+#### 0. Vercel Hobby Plan Limitations
+
+**Error: "Cron expression would run more than once per day"**
+```
+Solution: Change cron schedule to daily execution only
+Example: "0 9 * * *" (daily at 9 AM)
+```
+
+**Error: "Multi-region deployment restricted to Pro/Enterprise"**
+```
+Solution: Remove "regions" array from vercel.json
+Vercel will auto-select the best region
+```
+
+**Error: "No Next.js version detected"**
+```
+Solution: Configure Root Directory in Vercel dashboard
+Set Root Directory to: frontend
+```
+
+**Error: "Environment Variable references Secret which does not exist"**
+```
+Solution: Remove env/build.env from vercel.json
+Set environment variables directly in Vercel dashboard
+```
+
+**Error: "Function timeout exceeds plan limit"**
+```
+Solution: Remove or reduce maxDuration in functions config
+Hobby plan limit: 10 seconds
+Pro plan limit: 60 seconds
+```
 
 #### 1. Build Failures
 
