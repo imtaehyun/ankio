@@ -1,0 +1,95 @@
+# Railway Configuration for Production Deployment
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "./backend/Dockerfile"
+buildCommand = ""
+
+[deploy]
+# Service Configuration
+healthcheckPath = "/health"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 3
+numReplicas = 2
+region = "us-west1"
+
+# Resource Limits
+[deploy.resources]
+memory = "512Mi"
+cpu = "500m"
+
+# Auto-scaling Configuration
+[deploy.scaling]
+enabled = true
+minReplicas = 2
+maxReplicas = 10
+targetCPUUtilization = 70
+targetMemoryUtilization = 80
+
+# Environment Variables (Railway will inject these)
+[deploy.env]
+PORT = "${{PORT}}"
+DATABASE_URL = "${{DATABASE_URL}}"
+REDIS_URL = "${{REDIS_URL}}"
+RAILWAY_ENVIRONMENT = "${{RAILWAY_ENVIRONMENT}}"
+
+# Volume Configuration for Persistent Storage
+[[volumes]]
+mountPath = "/app/uploads"
+name = "uploads"
+size = "10Gi"
+
+[[volumes]]
+mountPath = "/app/logs"
+name = "logs"
+size = "5Gi"
+
+# Network Configuration
+[network]
+# Enable private networking for internal service communication
+enablePrivateNetworking = true
+# Custom domain configuration handled in Railway dashboard
+# domains = ["api.yourdomain.com"]
+
+# Cron Jobs
+[[crons]]
+name = "database-backup"
+schedule = "0 2 * * *"  # Daily at 2 AM UTC
+command = "python scripts/backup.py"
+
+[[crons]]
+name = "cleanup-old-sessions"
+schedule = "0 */6 * * *"  # Every 6 hours
+command = "python scripts/cleanup_sessions.py"
+
+# Service Dependencies
+[services]
+# PostgreSQL Database
+[services.postgres]
+image = "postgres:16-alpine"
+volumes = ["/var/lib/postgresql/data"]
+env = {
+  POSTGRES_DB = "ankio_production",
+  POSTGRES_USER = "ankio_user",
+  POSTGRES_PASSWORD = "${{POSTGRES_PASSWORD}}"
+}
+
+# Redis Cache
+[services.redis]
+image = "redis:7-alpine"
+volumes = ["/data"]
+command = "redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru"
+
+# Multi-Region Deployment (Premium feature)
+[[regions]]
+name = "us-west1"
+replicas = 2
+
+[[regions]]
+name = "eu-west1"
+replicas = 1
+
+[[regions]]
+name = "ap-southeast1"
+replicas = 1

@@ -1,0 +1,406 @@
+name: Code Quality Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Python 코드 품질 검사
+  python-quality:
+    name: Python Code Quality
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+
+    - name: Cache pip packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-quality-${{ hashFiles('backend/requirements*.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-quality-
+          ${{ runner.os }}-pip-
+
+    - name: Install quality tools
+      run: |
+        pip install --upgrade pip
+        pip install black ruff mypy bandit safety vulture radon
+
+    - name: Black - Code Formatting
+      id: black
+      continue-on-error: true
+      run: |
+        echo "## 🎨 Black Formatting Check" >> quality-report.md
+        if black --check --diff backend/ 2>&1 | tee black-output.txt; then
+          echo "✅ Code formatting is correct" >> quality-report.md
+        else
+          echo "❌ Code needs formatting" >> quality-report.md
+          echo '```diff' >> quality-report.md
+          tail -n 50 black-output.txt >> quality-report.md
+          echo '```' >> quality-report.md
+          echo "Run \`black backend/\` to fix" >> quality-report.md
+        fi
+        echo "" >> quality-report.md
+
+    - name: Ruff - Linting
+      id: ruff
+      continue-on-error: true
+      run: |
+        echo "## 🔍 Ruff Linting" >> quality-report.md
+        if ruff check backend/ --format=github 2>&1 | tee ruff-output.txt; then
+          echo "✅ No linting issues found" >> quality-report.md
+        else
+          echo "❌ Linting issues detected" >> quality-report.md
+          echo '```' >> quality-report.md
+          cat ruff-output.txt >> quality-report.md
+          echo '```' >> quality-report.md
+        fi
+        echo "" >> quality-report.md
+
+    - name: MyPy - Type Checking
+      id: mypy
+      continue-on-error: true
+      run: |
+        cd backend
+        pip install -e .
+        echo "## 📝 MyPy Type Checking" >> ../quality-report.md
+        if mypy app/ --ignore-missing-imports 2>&1 | tee ../mypy-output.txt; then
+          echo "✅ Type checking passed" >> ../quality-report.md
+        else
+          echo "⚠️ Type issues found" >> ../quality-report.md
+          echo '```' >> ../quality-report.md
+          tail -n 30 ../mypy-output.txt >> ../quality-report.md
+          echo '```' >> ../quality-report.md
+        fi
+        echo "" >> ../quality-report.md
+
+    - name: Bandit - Security Analysis
+      id: bandit
+      continue-on-error: true
+      run: |
+        echo "## 🔒 Bandit Security Analysis" >> quality-report.md
+        if bandit -r backend/ -f json -o bandit-output.json; then
+          echo "✅ No security issues found" >> quality-report.md
+        else
+          echo "⚠️ Security issues detected" >> quality-report.md
+          bandit -r backend/ -f txt >> quality-report.md
+        fi
+        echo "" >> quality-report.md
+
+    - name: Safety - Dependency Security
+      id: safety
+      continue-on-error: true
+      run: |
+        cd backend
+        echo "## 🛡️ Safety Dependency Check" >> ../quality-report.md
+        pip freeze > requirements-freeze.txt
+        if safety check --json -r requirements-freeze.txt > ../safety-output.json 2>&1; then
+          echo "✅ No vulnerable dependencies" >> ../quality-report.md
+        else
+          echo "⚠️ Vulnerable dependencies found" >> ../quality-report.md
+          safety check -r requirements-freeze.txt >> ../quality-report.md || true
+        fi
+        echo "" >> ../quality-report.md
+
+    - name: Vulture - Dead Code Detection
+      id: vulture
+      continue-on-error: true
+      run: |
+        echo "## 🦅 Vulture Dead Code Detection" >> quality-report.md
+        if vulture backend/ --min-confidence 80 2>&1 | tee vulture-output.txt; then
+          echo "✅ No dead code detected" >> quality-report.md
+        else
+          DEAD_CODE=$(wc -l < vulture-output.txt)
+          echo "⚠️ Found $DEAD_CODE potential dead code items" >> quality-report.md
+          echo '```' >> quality-report.md
+          head -n 20 vulture-output.txt >> quality-report.md
+          echo '```' >> quality-report.md
+        fi
+        echo "" >> quality-report.md
+
+    - name: Radon - Code Complexity
+      run: |
+        echo "## 📊 Code Complexity Analysis" >> quality-report.md
+        echo "### Cyclomatic Complexity" >> quality-report.md
+        echo '```' >> quality-report.md
+        radon cc backend/ -s -j | python -m json.tool | head -n 50 >> quality-report.md
+        echo '```' >> quality-report.md
+        echo "### Maintainability Index" >> quality-report.md
+        echo '```' >> quality-report.md
+        radon mi backend/ -s >> quality-report.md
+        echo '```' >> quality-report.md
+        echo "" >> quality-report.md
+
+    - name: Upload Python quality report
+      uses: actions/upload-artifact@v4
+      with:
+        name: python-quality-report
+        path: quality-report.md
+
+    - name: Comment PR with Python results
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const report = fs.readFileSync('quality-report.md', 'utf8');
+
+          const comment = `# 🐍 Python Code Quality Report\n\n${report}`;
+
+          const { data: comments } = await github.rest.issues.listComments({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+          });
+
+          const botComment = comments.find(comment =>
+            comment.user.type === 'Bot' &&
+            comment.body.includes('Python Code Quality Report')
+          );
+
+          if (botComment) {
+            await github.rest.issues.updateComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: botComment.id,
+              body: comment,
+            });
+          } else {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: comment,
+            });
+          }
+
+  # JavaScript/TypeScript 코드 품질 검사
+  javascript-quality:
+    name: JavaScript/TypeScript Code Quality
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Install dependencies
+      run: |
+        cd frontend
+        npm ci
+
+    - name: ESLint - Linting
+      id: eslint
+      continue-on-error: true
+      run: |
+        cd frontend
+        echo "## 🔍 ESLint Report" > ../js-quality-report.md
+        if npm run lint 2>&1 | tee ../eslint-output.txt; then
+          echo "✅ No linting issues" >> ../js-quality-report.md
+        else
+          echo "❌ Linting issues found" >> ../js-quality-report.md
+          echo '```' >> ../js-quality-report.md
+          cat ../eslint-output.txt >> ../js-quality-report.md
+          echo '```' >> ../js-quality-report.md
+        fi
+        echo "" >> ../js-quality-report.md
+
+    - name: TypeScript - Type Checking
+      id: typescript
+      continue-on-error: true
+      run: |
+        cd frontend
+        echo "## 📝 TypeScript Check" >> ../js-quality-report.md
+        if npm run type-check 2>&1 | tee ../tsc-output.txt; then
+          echo "✅ Type checking passed" >> ../js-quality-report.md
+        else
+          echo "❌ Type errors found" >> ../js-quality-report.md
+          echo '```' >> ../js-quality-report.md
+          cat ../tsc-output.txt >> ../js-quality-report.md
+          echo '```' >> ../js-quality-report.md
+        fi
+        echo "" >> ../js-quality-report.md
+
+    - name: Bundle Size Analysis
+      run: |
+        cd frontend
+        echo "## 📦 Bundle Size Analysis" >> ../js-quality-report.md
+        npm run build
+        echo '```' >> ../js-quality-report.md
+        du -sh .next/static/* | sort -hr | head -10 >> ../js-quality-report.md
+        echo '```' >> ../js-quality-report.md
+        echo "" >> ../js-quality-report.md
+
+    - name: Audit Dependencies
+      continue-on-error: true
+      run: |
+        cd frontend
+        echo "## 🔒 Dependency Audit" >> ../js-quality-report.md
+        if npm audit --audit-level=moderate 2>&1 | tee ../audit-output.txt; then
+          echo "✅ No vulnerabilities found" >> ../js-quality-report.md
+        else
+          echo "⚠️ Vulnerabilities detected" >> ../js-quality-report.md
+          echo '```' >> ../js-quality-report.md
+          cat ../audit-output.txt >> ../js-quality-report.md
+          echo '```' >> ../js-quality-report.md
+        fi
+
+    - name: Upload JavaScript quality report
+      uses: actions/upload-artifact@v4
+      with:
+        name: javascript-quality-report
+        path: js-quality-report.md
+
+    - name: Comment PR with JavaScript results
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const report = fs.readFileSync('js-quality-report.md', 'utf8');
+
+          const comment = `# 🟨 JavaScript/TypeScript Code Quality Report\n\n${report}`;
+
+          const { data: comments } = await github.rest.issues.listComments({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+          });
+
+          const botComment = comments.find(comment =>
+            comment.user.type === 'Bot' &&
+            comment.body.includes('JavaScript/TypeScript Code Quality Report')
+          );
+
+          if (botComment) {
+            await github.rest.issues.updateComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: botComment.id,
+              body: comment,
+            });
+          } else {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: comment,
+            });
+          }
+
+  # 전체 품질 점수 계산
+  quality-score:
+    name: Calculate Quality Score
+    runs-on: ubuntu-latest
+    needs: [python-quality, javascript-quality]
+    if: always()
+
+    steps:
+    - name: Download reports
+      uses: actions/download-artifact@v4
+
+    - name: Calculate overall score
+      run: |
+        echo "## 📊 Overall Code Quality Score" > final-report.md
+        echo "" >> final-report.md
+
+        PYTHON_SCORE=100
+        JS_SCORE=100
+
+        # Check Python results
+        if grep -q "❌" python-quality-report/quality-report.md 2>/dev/null; then
+          PYTHON_SCORE=70
+        elif grep -q "⚠️" python-quality-report/quality-report.md 2>/dev/null; then
+          PYTHON_SCORE=85
+        fi
+
+        # Check JavaScript results
+        if grep -q "❌" javascript-quality-report/js-quality-report.md 2>/dev/null; then
+          JS_SCORE=70
+        elif grep -q "⚠️" javascript-quality-report/js-quality-report.md 2>/dev/null; then
+          JS_SCORE=85
+        fi
+
+        OVERALL_SCORE=$(( (PYTHON_SCORE + JS_SCORE) / 2 ))
+
+        if [ $OVERALL_SCORE -ge 90 ]; then
+          BADGE="🟢 Excellent"
+        elif [ $OVERALL_SCORE -ge 80 ]; then
+          BADGE="🟡 Good"
+        elif [ $OVERALL_SCORE -ge 70 ]; then
+          BADGE="🟠 Needs Improvement"
+        else
+          BADGE="🔴 Poor"
+        fi
+
+        echo "### Score: $OVERALL_SCORE/100 $BADGE" >> final-report.md
+        echo "" >> final-report.md
+        echo "- Python: $PYTHON_SCORE/100" >> final-report.md
+        echo "- JavaScript/TypeScript: $JS_SCORE/100" >> final-report.md
+        echo "" >> final-report.md
+
+        if [ $OVERALL_SCORE -lt 80 ]; then
+          echo "⚠️ **Quality gate failed!** Score must be at least 80/100" >> final-report.md
+          exit 1
+        else
+          echo "✅ **Quality gate passed!**" >> final-report.md
+        fi
+
+    - name: Post final score to PR
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const report = fs.readFileSync('final-report.md', 'utf8');
+
+          const comment = `# 🎯 Code Quality Summary\n\n${report}\n\n---\n*Updated: ${new Date().toISOString()}*`;
+
+          const { data: comments } = await github.rest.issues.listComments({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+          });
+
+          const botComment = comments.find(comment =>
+            comment.user.type === 'Bot' &&
+            comment.body.includes('Code Quality Summary')
+          );
+
+          if (botComment) {
+            await github.rest.issues.updateComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: botComment.id,
+              body: comment,
+            });
+          } else {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: comment,
+            });
+          }
