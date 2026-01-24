@@ -5,7 +5,6 @@
   "outputDirectory": "frontend/.next",
   "installCommand": "cd frontend && npm install",
   "devCommand": "cd frontend && npm run dev",
-  "regions": ["iad1", "sfo1", "sin1"],
   "functions": {
     "frontend/app/api/**/*": {
       "maxDuration": 30,
