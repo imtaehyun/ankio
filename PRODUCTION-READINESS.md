@@ -7,15 +7,21 @@ This document summarizes the production-ready infrastructure implemented for the
 ## 🚀 Deployment Configuration
 
 ### Frontend (Vercel)
-- **Configuration**: `vercel.json`
+- **Configuration**: `frontend/vercel.json`
+- **Plan**: Hobby (Free tier with limitations)
+- **Root Directory**: `frontend` (must be configured in Vercel dashboard)
 - **Features**:
-  - Next.js optimized runtime with ISR support
-  - Multi-region deployment (iad1, sfo1, sin1)
+  - Next.js 16 optimized runtime with ISR support
+  - Auto-detected build configuration
   - Security headers (CSP, HSTS, X-Frame-Options)
-  - API route configuration with max duration and memory limits
   - Automatic SSL/TLS
   - Preview deployments for PRs
-  - Cron jobs for health checks and cleanup
+  - Cron jobs for health checks and cleanup (daily schedule only)
+- **Hobby Plan Limitations**:
+  - Single region deployment (auto-selected by Vercel)
+  - Serverless function timeout: 10 seconds max
+  - Cron jobs: Daily execution only (no minute/hourly intervals)
+  - Environment variables must be set via Vercel dashboard
 
 ### Backend (Railway)
 - **Configuration**: `railway.toml`

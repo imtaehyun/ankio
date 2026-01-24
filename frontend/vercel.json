@@ -1,17 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
-  "buildCommand": "cd frontend && npm run build",
-  "outputDirectory": "frontend/.next",
-  "installCommand": "cd frontend && npm install",
-  "devCommand": "cd frontend && npm run dev",
-  "regions": ["iad1", "sfo1", "sin1"],
-  "functions": {
-    "frontend/app/api/**/*": {
-      "maxDuration": 30,
-      "memory": 1024
-    }
-  },
   "headers": [
     {
       "source": "/(.*)",
@@ -67,16 +55,6 @@
       "permanent": true
     }
   ],
-  "env": {
-    "NEXT_PUBLIC_VERCEL_ENV": "@vercel-env"
-  },
-  "build": {
-    "env": {
-      "NEXT_PUBLIC_API_URL": "@production-api-url",
-      "NEXT_PUBLIC_CONVEX_URL": "@production-convex-url",
-      "NEXT_PUBLIC_SENTRY_DSN": "@sentry-dsn"
-    }
-  },
   "crons": [
     {
       "path": "/api/cron/health-check",
