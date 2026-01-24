@@ -1,0 +1,53 @@
+[run]
+source = app
+omit =
+    */tests/*
+    */test_*.py
+    */__init__.py
+    */migrations/*
+    */alembic/*
+    */.venv/*
+    */venv/*
+
+[report]
+# 최소 커버리지 목표
+fail_under = 85
+
+# 제외할 줄
+exclude_lines =
+    # 기본 제외
+    pragma: no cover
+
+    # 디버그 전용 코드
+    def __repr__
+    if self.debug:
+    if settings.DEBUG
+
+    # 방어적 프로그래밍
+    raise AssertionError
+    raise NotImplementedError
+
+    # 실행되지 않는 코드
+    if 0:
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:
+
+    # 추상 메서드
+    @(abc.)?abstractmethod
+
+    # 프로토콜
+    class .*\bProtocol\):
+
+    # 패스 문
+    pass
+
+ignore_errors = True
+
+[html]
+directory = htmlcov
+
+[json]
+output = coverage.json
+
+[xml]
+output = coverage.xml

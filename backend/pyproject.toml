@@ -56,3 +56,17 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 asyncio_mode = "auto"
+addopts = [
+    "--cov=app",
+    "--cov-report=html",
+    "--cov-report=term-missing",
+    "--cov-report=json",
+    "-v",
+]
+
+[project.scripts]
+test = "pytest"
+test-unit = "pytest -m unit"
+test-integration = "pytest -m integration"
+test-cov = "pytest --cov=app --cov-report=html --cov-report=term"
+test-watch = "pytest-watch"

@@ -1,0 +1,358 @@
+name: Continuous Deployment
+
+on:
+  workflow_run:
+    workflows: ["Continuous Integration"]
+    types:
+      - completed
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'development'
+        type: choice
+        options:
+          - development
+          - staging
+          - production
+
+permissions:
+  contents: read
+  deployments: write
+  id-token: write
+
+jobs:
+  # 배포 준비
+  prepare-deployment:
+    name: Prepare Deployment
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+    outputs:
+      environment: ${{ steps.set-env.outputs.environment }}
+      should-deploy: ${{ steps.check.outputs.should-deploy }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set deployment environment
+      id: set-env
+      run: |
+        if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          echo "environment=${{ github.event.inputs.environment }}" >> $GITHUB_OUTPUT
+        elif [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+          echo "environment=production" >> $GITHUB_OUTPUT
+        elif [[ "${{ github.ref }}" == "refs/heads/develop" ]]; then
+          echo "environment=development" >> $GITHUB_OUTPUT
+        else
+          echo "environment=skip" >> $GITHUB_OUTPUT
+        fi
+
+    - name: Check deployment conditions
+      id: check
+      run: |
+        ENV="${{ steps.set-env.outputs.environment }}"
+        if [[ "$ENV" == "skip" ]]; then
+          echo "should-deploy=false" >> $GITHUB_OUTPUT
+        else
+          echo "should-deploy=true" >> $GITHUB_OUTPUT
+        fi
+        echo "Deployment environment: $ENV"
+
+  # 백엔드 배포 (Railway)
+  deploy-backend:
+    name: Deploy Backend to Railway
+    runs-on: ubuntu-latest
+    needs: prepare-deployment
+    if: needs.prepare-deployment.outputs.should-deploy == 'true'
+    environment:
+      name: ${{ needs.prepare-deployment.outputs.environment }}
+      url: ${{ steps.deploy.outputs.url }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Railway CLI
+      run: |
+        npm install -g @railway/cli
+
+    - name: Configure Railway environment
+      run: |
+        ENV="${{ needs.prepare-deployment.outputs.environment }}"
+        if [[ "$ENV" == "production" ]]; then
+          echo "RAILWAY_TOKEN=${{ secrets.RAILWAY_TOKEN_PROD }}" >> $GITHUB_ENV
+          echo "RAILWAY_SERVICE=ankio-backend-prod" >> $GITHUB_ENV
+        else
+          echo "RAILWAY_TOKEN=${{ secrets.RAILWAY_TOKEN_DEV }}" >> $GITHUB_ENV
+          echo "RAILWAY_SERVICE=ankio-backend-dev" >> $GITHUB_ENV
+        fi
+
+    - name: Deploy to Railway
+      id: deploy
+      run: |
+        cd backend
+        railway up --service ${{ env.RAILWAY_SERVICE }} --detach
+
+        # Get deployment URL
+        DEPLOY_URL=$(railway variables get RAILWAY_PUBLIC_DOMAIN --service ${{ env.RAILWAY_SERVICE }})
+        echo "url=https://$DEPLOY_URL" >> $GITHUB_OUTPUT
+
+    - name: Run deployment health check
+      run: |
+        URL="${{ steps.deploy.outputs.url }}"
+        echo "Checking health at $URL/health"
+
+        for i in {1..30}; do
+          if curl -f "$URL/health" > /dev/null 2>&1; then
+            echo "✅ Backend is healthy!"
+            exit 0
+          fi
+          echo "Waiting for backend to be ready... ($i/30)"
+          sleep 10
+        done
+
+        echo "❌ Backend health check failed!"
+        exit 1
+
+    - name: Run smoke tests
+      run: |
+        URL="${{ steps.deploy.outputs.url }}"
+
+        # Test API endpoints
+        curl -f "$URL/api/v1/status" || exit 1
+        curl -f "$URL/docs" || exit 1
+
+        echo "✅ Smoke tests passed!"
+
+  # 프론트엔드 배포 (Vercel)
+  deploy-frontend:
+    name: Deploy Frontend to Vercel
+    runs-on: ubuntu-latest
+    needs: prepare-deployment
+    if: needs.prepare-deployment.outputs.should-deploy == 'true'
+    environment:
+      name: ${{ needs.prepare-deployment.outputs.environment }}
+      url: ${{ steps.deploy.outputs.url }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install Vercel CLI
+      run: npm install -g vercel
+
+    - name: Configure Vercel environment
+      run: |
+        ENV="${{ needs.prepare-deployment.outputs.environment }}"
+        if [[ "$ENV" == "production" ]]; then
+          echo "VERCEL_ORG_ID=${{ secrets.VERCEL_ORG_ID }}" >> $GITHUB_ENV
+          echo "VERCEL_PROJECT_ID=${{ secrets.VERCEL_PROJECT_ID_PROD }}" >> $GITHUB_ENV
+          echo "VERCEL_TOKEN=${{ secrets.VERCEL_TOKEN }}" >> $GITHUB_ENV
+          echo "DEPLOY_ENV=production" >> $GITHUB_ENV
+        else
+          echo "VERCEL_ORG_ID=${{ secrets.VERCEL_ORG_ID }}" >> $GITHUB_ENV
+          echo "VERCEL_PROJECT_ID=${{ secrets.VERCEL_PROJECT_ID_DEV }}" >> $GITHUB_ENV
+          echo "VERCEL_TOKEN=${{ secrets.VERCEL_TOKEN }}" >> $GITHUB_ENV
+          echo "DEPLOY_ENV=preview" >> $GITHUB_ENV
+        fi
+
+    - name: Deploy to Vercel
+      id: deploy
+      run: |
+        cd frontend
+
+        if [[ "${{ env.DEPLOY_ENV }}" == "production" ]]; then
+          vercel --prod --token=${{ env.VERCEL_TOKEN }} --yes > deployment-url.txt
+        else
+          vercel --token=${{ env.VERCEL_TOKEN }} --yes > deployment-url.txt
+        fi
+
+        DEPLOY_URL=$(cat deployment-url.txt)
+        echo "url=$DEPLOY_URL" >> $GITHUB_OUTPUT
+
+    - name: Run Lighthouse CI
+      run: |
+        npm install -g @lhci/cli
+        lhci autorun \
+          --collect.url="${{ steps.deploy.outputs.url }}" \
+          --collect.numberOfRuns=3 \
+          --assert.preset="lighthouse:recommended" \
+          --assert.assertions.categories:accessibility=90 \
+          --assert.assertions.categories:best-practices=90 \
+          --assert.assertions.categories:performance=85 \
+          --assert.assertions.categories:seo=90
+
+  # 데이터베이스 마이그레이션
+  database-migration:
+    name: Database Migration
+    runs-on: ubuntu-latest
+    needs: [prepare-deployment, deploy-backend]
+    if: needs.prepare-deployment.outputs.should-deploy == 'true'
+    environment:
+      name: ${{ needs.prepare-deployment.outputs.environment }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+
+    - name: Install dependencies
+      run: |
+        cd backend
+        pip install alembic psycopg2-binary
+
+    - name: Configure database URL
+      run: |
+        ENV="${{ needs.prepare-deployment.outputs.environment }}"
+        if [[ "$ENV" == "production" ]]; then
+          echo "DATABASE_URL=${{ secrets.DATABASE_URL_PROD }}" >> $GITHUB_ENV
+        else
+          echo "DATABASE_URL=${{ secrets.DATABASE_URL_DEV }}" >> $GITHUB_ENV
+        fi
+
+    - name: Run migrations
+      run: |
+        cd backend
+        alembic upgrade head
+
+    - name: Verify migration
+      run: |
+        cd backend
+        alembic current
+
+  # 배포 후 검증
+  post-deployment-validation:
+    name: Post-Deployment Validation
+    runs-on: ubuntu-latest
+    needs: [deploy-backend, deploy-frontend, database-migration]
+    environment:
+      name: ${{ needs.prepare-deployment.outputs.environment }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install testing tools
+      run: |
+        npm install -D @playwright/test
+        npx playwright install --with-deps chromium
+
+    - name: Run integration tests
+      env:
+        FRONTEND_URL: ${{ needs.deploy-frontend.outputs.url }}
+        BACKEND_URL: ${{ needs.deploy-backend.outputs.url }}
+      run: |
+        # Run critical user flow tests
+        npx playwright test tests/e2e/critical/ --reporter=list
+
+    - name: Monitor application metrics
+      run: |
+        echo "## 📊 Deployment Metrics" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### Frontend Performance" >> $GITHUB_STEP_SUMMARY
+        echo "- URL: ${{ needs.deploy-frontend.outputs.url }}" >> $GITHUB_STEP_SUMMARY
+        echo "- Lighthouse Score: ✅ Passed" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### Backend Health" >> $GITHUB_STEP_SUMMARY
+        echo "- URL: ${{ needs.deploy-backend.outputs.url }}" >> $GITHUB_STEP_SUMMARY
+        echo "- Health Check: ✅ Passed" >> $GITHUB_STEP_SUMMARY
+        echo "- Database Migration: ✅ Completed" >> $GITHUB_STEP_SUMMARY
+
+  # 롤백 준비
+  prepare-rollback:
+    name: Prepare Rollback Plan
+    runs-on: ubuntu-latest
+    needs: [deploy-backend, deploy-frontend]
+    if: failure()
+
+    steps:
+    - name: Create rollback issue
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const issue = await github.rest.issues.create({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            title: `🚨 Deployment Failed - Rollback Required`,
+            body: `## Deployment Failure
+
+            **Environment:** ${{ needs.prepare-deployment.outputs.environment }}
+            **Commit:** ${{ github.sha }}
+            **Time:** ${new Date().toISOString()}
+
+            ### Failed Components
+            - Backend: ${{ needs.deploy-backend.result }}
+            - Frontend: ${{ needs.deploy-frontend.result }}
+            - Database: ${{ needs.database-migration.result }}
+
+            ### Rollback Instructions
+            1. Run workflow with previous stable commit
+            2. Or manually trigger rollback workflow
+            3. Verify services are restored
+
+            ### Investigation Required
+            - [ ] Check deployment logs
+            - [ ] Review error messages
+            - [ ] Identify root cause
+            - [ ] Create fix PR`,
+            labels: ['deployment', 'rollback', 'urgent']
+          });
+
+          console.log(`Created issue #${issue.data.number}`);
+
+  # 알림 전송
+  send-notification:
+    name: Send Deployment Notification
+    runs-on: ubuntu-latest
+    needs: [post-deployment-validation]
+    if: always()
+
+    steps:
+    - name: Send Slack notification
+      if: ${{ secrets.SLACK_WEBHOOK_URL }}
+      run: |
+        STATUS="${{ needs.post-deployment-validation.result }}"
+        COLOR="good"
+        EMOJI="✅"
+
+        if [[ "$STATUS" != "success" ]]; then
+          COLOR="danger"
+          EMOJI="❌"
+        fi
+
+        curl -X POST ${{ secrets.SLACK_WEBHOOK_URL }} \
+          -H 'Content-Type: application/json' \
+          -d "{
+            \"attachments\": [{
+              \"color\": \"$COLOR\",
+              \"title\": \"$EMOJI Deployment $STATUS\",
+              \"text\": \"Environment: ${{ needs.prepare-deployment.outputs.environment }}\nCommit: ${{ github.sha }}\",
+              \"fields\": [
+                {
+                  \"title\": \"Frontend\",
+                  \"value\": \"${{ needs.deploy-frontend.outputs.url }}\",
+                  \"short\": true
+                },
+                {
+                  \"title\": \"Backend\",
+                  \"value\": \"${{ needs.deploy-backend.outputs.url }}\",
+                  \"short\": true
+                }
+              ]
+            }]
+          }"
