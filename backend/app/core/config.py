@@ -2,10 +2,10 @@
 Application configuration settings
 """
 
-from typing import List, Union
+from typing import Union
 import os
 from pydantic_settings import BaseSettings
-from pydantic import AnyHttpUrl, field_validator
+from pydantic import field_validator
 
 
 class Settings(BaseSettings):
@@ -26,22 +26,16 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", SECRET_KEY)
     JWT_REFRESH_SECRET_KEY: str = os.getenv("JWT_REFRESH_SECRET_KEY", SECRET_KEY + "-refresh")
 
-    # CORS
-    BACKEND_CORS_ORIGINS: List[AnyHttpUrl] = [
-        "http://localhost:3000",
-        "http://localhost:8000",
-        "https://localhost:3000",
-        "https://localhost:8000",
-    ]
+    # CORS - Store as string, convert to list via validator
+    BACKEND_CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8000,https://localhost:3000,https://localhost:8000"
 
-    @field_validator("BACKEND_CORS_ORIGINS", mode='before')
+    @field_validator("BACKEND_CORS_ORIGINS", mode='after')
     @classmethod
-    def assemble_cors_origins(cls, v: Union[str, List[str]]) -> Union[List[str], str]:
-        if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",")]
-        elif isinstance(v, (list, str)):
-            return v
-        raise ValueError(v)
+    def parse_cors_origins(cls, v: str) -> list[str]:
+        """Parse CORS origins from comma-separated string"""
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
 
     # Database
     DATABASE_URL: str = "sqlite:///./ankio.db"
@@ -60,6 +54,9 @@ class Settings(BaseSettings):
     class Config:
         case_sensitive = True
         env_file = ".env"
+        env_file_encoding = "utf-8"
+        # Don't error if .env file is missing
+        extra = "ignore"
 
 
 settings = Settings()

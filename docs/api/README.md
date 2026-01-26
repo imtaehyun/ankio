@@ -135,6 +135,85 @@ Authorization: Bearer <refresh_token>
 }
 ```
 
+### 4. 영어 단어 검색
+
+#### 단어 검색
+
+```
+GET /api/v1/words/search
+```
+
+**설명**: 네이버 사전 API를 활용하여 영어 단어를 검색하고 의미, 예문, 발음 정보를 제공합니다.
+
+**Query Parameters**:
+- `word` (string, required): 검색할 영어 단어
+
+**요청 예시**:
+```bash
+curl "http://localhost:8000/api/v1/words/search?word=hello"
+```
+
+**응답 스키마**:
+```json
+{
+  "word": "hello",
+  "meanings": [
+    {
+      "pos": "noun",
+      "definition": "인사말",
+      "examples": [
+        "Hello, how are you?",
+        "She said hello to everyone."
+      ]
+    },
+    {
+      "pos": "interjection",
+      "definition": "여보세요 (전화)",
+      "examples": [
+        "Hello? Is anyone there?"
+      ]
+    }
+  ],
+  "pronunciation": "/həˈloʊ/",
+  "source": "naver_dictionary"
+}
+```
+
+**에러 응답**:
+- `400 Bad Request`: 검색어가 제공되지 않음
+  ```json
+  {
+    "detail": "Word parameter is required"
+  }
+  ```
+- `404 Not Found`: 단어를 찾을 수 없음
+  ```json
+  {
+    "detail": "Word not found in dictionary"
+  }
+  ```
+- `500 Internal Server Error`: 외부 API 오류
+  ```json
+  {
+    "detail": "External dictionary API error"
+  }
+  ```
+
+**구현 세부사항**:
+- **서비스**: `app/services/naver_dict_service.py`
+- **엔드포인트**: `app/api/v1/endpoints/words.py`
+- **스키마**: `app/schemas/word.py`
+- **외부 API**: Naver Dictionary API
+
+**테스트**:
+```bash
+# 백엔드 디렉토리에서
+cd backend
+pytest tests/test_word_routes.py -v
+pytest tests/test_word_service.py -v
+pytest tests/test_word_models.py -v
+```
+
 ## 에러 응답
 
 ### 표준 에러 스키마

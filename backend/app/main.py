@@ -39,8 +39,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include API routers
-app.include_router(api_router, prefix=settings.API_V1_STR)
+# Include API routers (no prefix duplication)
+app.include_router(api_router, prefix="/api")
 
 
 @app.get("/")

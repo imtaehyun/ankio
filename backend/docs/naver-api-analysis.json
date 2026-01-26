@@ -1,0 +1,165 @@
+[
+  {
+    "word": "hello",
+    "status_code": 200,
+    "found": true,
+    "results_count": 5,
+    "entry": "hello",
+    "meanings": [
+      {
+        "part_of_speech": "감탄사, 명사",
+        "order": "1",
+        "value": "(만났을 때의 인사로) 안녕(하세요), 인사, (전화에서나 남의 관심을 끌 때) 여보세요",
+        "example_ori": "Hello John, how are you?",
+        "example_trans": "안녕하세요, 존. 어떻게 지내세요?"
+      },
+      {
+        "part_of_speech": "감탄사, 명사",
+        "order": "2",
+        "value": "이런, 어머나(놀라움을 나타냄)",
+        "example_ori": "Hello, hello, what’s going on here?",
+        "example_trans": "이런, 이런, 여기 무슨 일이 벌어지고 있는 거야?"
+      },
+      {
+        "part_of_speech": "감탄사, 명사",
+        "order": "3",
+        "value": "얼씨구(상대방의 말이 바보 같거나, 상대방이 주의를 기울이지 않고 있다고 여길 때) (→<span class=\"related_word\" lang=\"en\">golden <strong>hello</strong></span>)",
+        "example_ori": "Hello? You didn’t really mean that, did you?",
+        "example_trans": "얼씨구? 너 그 말 진심으로 한 건 아니겠지, 응?"
+      }
+    ]
+  },
+  {
+    "word": "world",
+    "status_code": 200,
+    "found": true,
+    "results_count": 5,
+    "entry": "world",
+    "meanings": [
+      {
+        "part_of_speech": "명사",
+        "order": "1",
+        "value": "세계",
+        "example_ori": "to sail around the world",
+        "example_trans": "배를 타고 세계 일주를 하다"
+      },
+      {
+        "part_of_speech": "명사",
+        "order": "2",
+        "value": "(지구상 특정 지역·시대에 속하는) …세계[권역] (→<span class=\"related_word\" lang=\"en\">the First <strong>World</strong>, the New <strong>World</strong>, the Old <strong>World</strong>, the Third <strong>World</strong></span>)",
+        "example_ori": "the Arab world",
+        "example_trans": "아랍 세계"
+      },
+      {
+        "part_of_speech": "명사",
+        "order": "3",
+        "value": "지구, 지구 같은 행성",
+        "example_ori": "There may be other worlds out there.",
+        "example_trans": "저기 우주 밖에 지구 같은 행성들이 또 있을지도 모른다."
+      }
+    ]
+  },
+  {
+    "word": "test",
+    "status_code": 200,
+    "found": true,
+    "results_count": 5,
+    "entry": "test",
+    "meanings": [
+      {
+        "part_of_speech": "명사",
+        "order": "1",
+        "value": "(지식·능력 등을 알아보기 위한) 시험[테스트/검사] (→<span class=\"related_word\" lang=\"en\">driving <strong>test</strong></span>)",
+        "example_ori": "an IQ/intelligence/aptitude test",
+        "example_trans": "아이큐/지능 테스트/적성 검사"
+      },
+      {
+        "part_of_speech": "명사",
+        "order": "2",
+        "value": "(의료적인) 검사[테스트] (→<span class=\"related_word\" lang=\"en\">blood <strong>test</strong>, breath <strong>test</strong></span>)",
+        "example_ori": "a test for AIDS",
+        "example_trans": "에이즈 검사"
+      },
+      {
+        "part_of_speech": "동사",
+        "order": "3",
+        "value": "(지식·능력 등을) 시험[테스트]하다",
+        "example_ori": "We test your English before deciding which class to put you in.",
+        "example_trans": "우리가 당신을 어느 반에 배정할지 결정하기 전에 당신의 영어 실력을 테스트합니다."
+      },
+      {
+        "part_of_speech": "동사",
+        "order": "4",
+        "value": "(의료 관련) 검사[테스트]를 하다",
+        "example_ori": "to test sb’s eyesight / hearing",
+        "example_trans": "…의 시력/청력을 검사하다"
+      }
+    ]
+  },
+  {
+    "word": "python",
+    "status_code": 200,
+    "found": true,
+    "results_count": 5,
+    "entry": "python",
+    "meanings": [
+      {
+        "part_of_speech": "명사",
+        "order": "",
+        "value": "비단뱀",
+        "example_ori": "",
+        "example_trans": ""
+      }
+    ]
+  },
+  {
+    "word": "run",
+    "status_code": 200,
+    "found": true,
+    "results_count": 5,
+    "entry": "run",
+    "meanings": [
+      {
+        "part_of_speech": "동사",
+        "order": "1",
+        "value": "(사람·동물이) 달리다[뛰다]",
+        "example_ori": "Can you run as fast as Mike?",
+        "example_trans": "너 마이크만큼 빨리 달릴 수 있니?"
+      },
+      {
+        "part_of_speech": "동사",
+        "order": "2",
+        "value": "(얼마의 거리를) 달리다[뛰다] (→<span class=\"related_word\" lang=\"en\">mile</span>)",
+        "example_ori": "Who was the first person to run a mile in under four minutes?",
+        "example_trans": "1마일을 4분 이내에 뛴 맨 첫 인물이 누구인가?"
+      },
+      {
+        "part_of_speech": "동사",
+        "order": "3",
+        "value": "(운동으로) 달리기를 하다",
+        "example_ori": "She used to run when she was at college.",
+        "example_trans": "그녀는 대학 때 달리기를 했었다."
+      },
+      {
+        "part_of_speech": "명사",
+        "order": "4",
+        "value": "달리기, 뛰기; 달리는 시간[거리] (→<span class=\"related_word\" lang=\"en\">fun <strong>run</strong></span>)",
+        "example_ori": "I go for a run every morning.",
+        "example_trans": "나는 아침마다 달리기를 한다."
+      },
+      {
+        "part_of_speech": "명사",
+        "order": "5",
+        "value": "배달, 운행, 운항 (→<span class=\"related_word\" lang=\"en\">milk <strong>run</strong>, rat <strong>run</strong>, school <strong>run</strong></span>)",
+        "example_ori": "They took the car out for a run.",
+        "example_trans": "그들이 배달하는 데 차를 가지고 갔다."
+      }
+    ]
+  },
+  {
+    "word": "invalid_xyz_123",
+    "status_code": 200,
+    "found": false,
+    "results_count": 0
+  }
+]
