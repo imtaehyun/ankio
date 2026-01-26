@@ -52,6 +52,10 @@ SECRET_KEY=your-secret-key-here-change-this
 JWT_ALGORITHM=HS256
 JWT_EXPIRATION_MINUTES=15
 CORS_ORIGINS=["http://localhost:3000"]
+
+# Naver Dictionary API (영어 단어 검색용)
+NAVER_CLIENT_ID=your_naver_client_id
+NAVER_CLIENT_SECRET=your_naver_client_secret
 ```
 
 #### 데이터베이스 마이그레이션
@@ -119,6 +123,43 @@ npx convex dev
 ```
 
 초기 설정 시 Convex 계정 로그인이 필요합니다.
+
+## Word API 개발 가이드
+
+### 개요
+
+Word API는 Naver Dictionary API를 활용하여 영어 단어 검색, 의미 조회, 예문 및 발음 정보를 제공합니다.
+
+### 로컬 테스트
+
+```bash
+cd backend
+
+# 단어 API 테스트
+pytest tests/test_word_routes.py -v
+pytest tests/test_word_service.py -v
+pytest tests/test_word_models.py -v
+```
+
+### API 테스트
+
+**cURL로 테스트**:
+```bash
+curl "http://localhost:8000/api/v1/words/search?word=hello"
+```
+
+**Swagger UI로 테스트**: `http://localhost:8000/docs`
+
+### 응답 구조
+
+```json
+{
+  "word": "hello",
+  "meanings": [{"pos": "noun", "definition": "인사말", "examples": ["Hello, how are you?"]}],
+  "pronunciation": "/həˈloʊ/",
+  "source": "naver_dictionary"
+}
+```
 
 ## 개발 워크플로우
 
