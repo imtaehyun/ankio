@@ -1,0 +1,129 @@
+# ============================================================================
+# Multi-stage Dockerfile for Backend with UV (Rust-based Python package manager)
+# SPEC-INF-001: Backend Docker UV Integration
+# ============================================================================
+# Performance Goals:
+# - 10-100x faster dependency installation vs pip
+# - Image size: <500MB
+# - Cached build time: <1 minute
+# ============================================================================
+
+# ============================================================================
+# Stage 1: Builder
+# Purpose: Install dependencies and prepare virtual environment
+# ============================================================================
+FROM python:3.13-slim AS builder
+
+# Install UV from official astral-sh repository
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# UV environment configuration
+# UV_LINK_MODE=copy: Copy files instead of hardlinks for better compatibility
+# UV_COMPILE_BYTECODE=1: Precompile Python files for faster startup
+# UV_PYTHON_DOWNLOADS=never: Use system Python, don't download
+# UV_PROJECT_ENVIRONMENT: Target virtual environment path
+ENV UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+
+WORKDIR /app
+
+# Install build dependencies for Python packages with C extensions
+# gcc, g++, build-essential: C/C++ compilers
+# libpq-dev: PostgreSQL client library headers
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    build-essential \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Layer 1: Copy dependency specifications
+# This layer is cached unless pyproject.toml or uv.lock changes
+COPY pyproject.toml uv.lock ./
+
+# Layer 2: Install dependencies only (no project installation)
+# --mount=type=cache: Cache UV downloads across builds
+# --frozen: Use exact versions from uv.lock (fail if lock is outdated)
+# --no-dev: Skip development dependencies
+# --no-install-project: Install deps only, skip project itself
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
+
+# Layer 3: Copy source code
+# This layer is cached unless source code changes
+COPY . .
+
+# Layer 4: Install project itself
+# This runs last so source code changes don't invalidate dependency cache
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
+
+# ============================================================================
+# Stage 2: Runtime
+# Purpose: Minimal production image with only runtime dependencies
+# ============================================================================
+FROM python:3.13-slim AS runtime
+
+# Python runtime configuration
+# PYTHONDONTWRITEBYTECODE=1: Don't create .pyc files
+# PYTHONUNBUFFERED=1: Don't buffer stdout/stderr
+# PYTHONPATH=/app: Add app directory to Python path
+# PATH: Add virtual environment to PATH for direct command execution
+# PORT: Default port for application
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
+    PATH="/app/.venv/bin:$PATH" \
+    PORT=8000 \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1
+
+# Install runtime dependencies only (no build tools)
+# libpq5: PostgreSQL client library (runtime only)
+# curl: For health check
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user for security
+# -r: System user
+# -u 1000: Explicit UID for consistency
+# -g appuser: Add to appuser group
+RUN groupadd -r appuser -g 1000 && \
+    useradd -r -u 1000 -g appuser appuser
+
+WORKDIR /app
+
+# Copy virtual environment from builder stage
+# --from=builder: Copy from builder stage
+# --chown=appuser:appuser: Set ownership to non-root user
+COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
+
+# Copy application source code
+COPY --chown=appuser:appuser app ./app
+
+# Create logs directory with proper permissions
+RUN mkdir -p /app/logs && chown -R appuser:appuser /app
+
+# Switch to non-root user
+USER appuser
+
+# Health check configuration
+# --interval=30s: Check every 30 seconds
+# --timeout=10s: Consider unhealthy if check takes >10s
+# --start-period=5s: Grace period during startup
+# --retries=3: Mark unhealthy after 3 failed checks
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:${PORT}/health || exit 1
+
+# Expose application port
+EXPOSE ${PORT}
+
+# Start application with uvicorn
+# --host 0.0.0.0: Listen on all network interfaces
+# --port ${PORT}: Use PORT environment variable
+# --workers 4: Run 4 worker processes for concurrency
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers 4"]

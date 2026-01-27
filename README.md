@@ -50,6 +50,66 @@ uv pip install -r requirements.txt
 pip install -r requirements.txt
 ```
 
+## 🐳 Building with Docker and UV
+
+Ankio backend supports **UV** (Rust-based Python package manager) for **10-100x faster** dependency installation compared to pip. The Docker build uses multi-stage architecture for optimal image size (<500MB) and build caching (<1 minute for cached builds).
+
+### Build Docker Image
+```bash
+cd backend
+docker build -f Dockerfile.uv -t ankio-backend:latest .
+```
+
+### Run Container
+```bash
+docker run -d \
+  -p 8000:8000 \
+  -e PORT=8000 \
+  -e DATABASE_URL="postgresql://..." \
+  --name ankio-backend \
+  ankio-backend:latest
+```
+
+### Performance Benefits
+- **Build Speed**: 10-100x faster dependency installation vs pip
+- **Image Size**: <500MB (multi-stage build optimization)
+- **Cache Efficiency**: <1 minute for cached rebuilds
+- **Security**: Non-root execution (UID 1000)
+
+### Verify Installation
+Run acceptance tests to verify all requirements:
+```bash
+cd backend
+./test-docker-uv.sh
+```
+
+The test suite validates:
+- ✅ Successful Docker build
+- ✅ Image size <500MB
+- ✅ Container startup
+- ✅ Health check endpoint
+- ✅ Non-root user execution (UID 1000)
+- ✅ UV-based dependency installation
+- ✅ Layer caching optimization
+- ✅ No secrets in image
+- ✅ Production dependencies only
+- ✅ Multi-stage build architecture
+
+### Architecture Details
+**Stage 1 (Builder)**:
+- Installs UV from official astral-sh repository
+- Compiles Python dependencies with build tools
+- Creates optimized virtual environment
+- Uses Docker BuildKit cache for fast rebuilds
+
+**Stage 2 (Runtime)**:
+- Minimal Python 3.13-slim base image
+- Copies only virtual environment from builder
+- Runs as non-root user (appuser, UID 1000)
+- Includes health check for container orchestration
+
+For more details, see [SPEC-INF-001](.moai/specs/SPEC-INF-001/spec.md).
+
 ## Development
 
 ### Start Development Servers
