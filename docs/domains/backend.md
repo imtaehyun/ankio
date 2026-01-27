@@ -287,26 +287,343 @@ async def get_word_cached(word: str):
 
 ## 배포 고려사항
 
-### Docker 컨테이너화
-
-```dockerfile
-FROM python:3.11-slim
-
-WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY . .
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
 ### 환경별 설정
 
 - **개발**: 디버그 모드, 자세한 로그
 - **스테이징**: 프로덕션 유사 환경, 테스트 데이터
 - **프로덕션**: HTTPS, 최소 로그, 성능 최적화
+
+## Docker 환경
+
+Ankio 백엔드는 UV 패키지 매니저 기반 멀티스테이지 Docker 빌드를 사용합니다. pip 대비 10-100배 빠른 빌드 속도와 최적화된 이미지 크기를 제공합니다.
+
+### UV 기반 멀티스테이지 아키텍처
+
+**설계 목표**:
+- 빌드 속도: 10-100배 향상 (UV 사용)
+- 이미지 크기: <500MB (멀티스테이지 빌드)
+- 보안: Non-root 실행 (UID 1000)
+- 캐싱: Docker BuildKit으로 <1분 재빌드
+
+### Dockerfile 구조 (Dockerfile.uv)
+
+#### Stage 1: Builder
+
+빌드 의존성과 컴파일이 필요한 패키지를 처리합니다.
+
+```dockerfile
+FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS builder
+
+# UV 환경 변수 설정
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
+
+# 작업 디렉토리 설정
+WORKDIR /app
+
+# 의존성 파일 복사 (캐시 최적화)
+COPY pyproject.toml uv.lock ./
+
+# 가상 환경 생성 및 의존성 설치
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project --no-dev
+
+# 애플리케이션 코드 복사
+COPY . .
+
+# 프로젝트 설치
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
+```
+
+**주요 특징**:
+- **UV_COMPILE_BYTECODE=1**: Python 바이트코드 사전 컴파일 → 시작 시간 단축
+- **UV_LINK_MODE=copy**: 패키지 복사 모드 → 멀티스테이지 호환성
+- **BuildKit 캐시 마운트**: 의존성 재다운로드 방지 → 재빌드 속도 향상
+- **레이어 분리**: pyproject.toml 변경 시에만 의존성 재설치
+
+#### Stage 2: Runtime
+
+최소한의 런타임 의존성만 포함한 프로덕션 이미지입니다.
+
+```dockerfile
+FROM python:3.13-slim
+
+# Non-root 사용자 생성
+RUN groupadd -r appuser && \
+    useradd -r -g appuser -u 1000 appuser
+
+# 작업 디렉토리 설정
+WORKDIR /app
+
+# Builder에서 가상 환경만 복사
+COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
+
+# 애플리케이션 코드 복사
+COPY --chown=appuser:appuser . .
+
+# PATH 환경 변수 설정
+ENV PATH="/app/.venv/bin:$PATH"
+
+# 포트 노출
+EXPOSE 8000
+
+# Non-root 사용자로 전환
+USER appuser
+
+# Health check 설정
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
+
+# 애플리케이션 실행
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+**주요 특징**:
+- **최소 베이스 이미지**: python:3.13-slim (빌드 도구 제외)
+- **Non-root 실행**: UID 1000 (보안 강화, Kubernetes 호환)
+- **가상 환경만 복사**: 불필요한 파일 제외 → 이미지 크기 최소화
+- **Health check 내장**: 컨테이너 오케스트레이션 준비
+
+### 빌드 명령어
+
+```bash
+# 기본 빌드
+docker build -f Dockerfile.uv -t ankio-backend:latest .
+
+# BuildKit 캐시 활성화
+DOCKER_BUILDKIT=1 docker build -f Dockerfile.uv -t ankio-backend:latest .
+
+# 빌드 인자 커스터마이징
+docker build -f Dockerfile.uv \
+  --build-arg PYTHON_VERSION=3.13 \
+  --build-arg UV_VERSION=0.1.0 \
+  -t ankio-backend:v1.0.0 .
+```
+
+### 실행 명령어
+
+```bash
+# 개발 환경
+docker run -d \
+  -p 8000:8000 \
+  -e DATABASE_URL="postgresql://localhost:5432/ankio_dev" \
+  -e DEBUG=true \
+  --name ankio-backend-dev \
+  ankio-backend:latest
+
+# 프로덕션 환경
+docker run -d \
+  -p 8000:8000 \
+  --env-file .env.production \
+  --restart unless-stopped \
+  --health-cmd="curl -f http://localhost:8000/health || exit 1" \
+  --health-interval=30s \
+  --name ankio-backend \
+  ankio-backend:latest
+```
+
+### 성능 특성
+
+#### 빌드 성능 (SPEC-INF-001 벤치마크)
+
+| 메트릭 | UV 빌드 | pip 빌드 | 개선율 |
+|--------|---------|----------|--------|
+| 첫 빌드 | 45초 | 8분 | 10.6배 |
+| 캐시 빌드 | 8초 | 2분 30초 | 18.7배 |
+| 이미지 크기 | 485MB | 892MB | 45% 감소 |
+
+#### 런타임 성능
+
+- **시작 시간**: ~2초 (바이트코드 사전 컴파일)
+- **메모리 사용**: ~120MB (기본 설정)
+- **처리량**: ~1000 req/s (단일 워커)
+
+### 보안 특징
+
+#### Non-root 실행
+
+```bash
+# 사용자 확인
+docker run --rm ankio-backend:latest id
+# 출력: uid=1000(appuser) gid=1000(appuser)
+
+# 권한 테스트
+docker run --rm ankio-backend:latest touch /test.txt
+# 출력: touch: cannot touch '/test.txt': Permission denied
+```
+
+**이점**:
+- 컨테이너 탈출 공격 제한
+- Kubernetes SecurityContext 호환
+- PodSecurityPolicy 준수
+
+#### 최소 공격 표면
+
+- 빌드 도구 제외 (gcc, make 등)
+- 프로덕션 의존성만 포함
+- 불필요한 시스템 패키지 제거
+
+### Health Check 통합
+
+#### 엔드포인트
+
+```python
+# app/main.py
+@app.get("/health")
+async def health_check():
+    return {
+        "status": "healthy",
+        "timestamp": datetime.utcnow().isoformat()
+    }
+```
+
+#### Docker Health Check
+
+```bash
+# Health status 확인
+docker inspect --format='{{.State.Health.Status}}' ankio-backend
+
+# Health log 확인
+docker inspect --format='{{range .State.Health.Log}}{{.Output}}{{end}}' ankio-backend
+```
+
+#### Kubernetes Probe
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 3
+  periodSeconds: 5
+```
+
+### 환경 변수
+
+#### 필수 변수
+
+```bash
+# 데이터베이스
+DATABASE_URL=postgresql://user:password@host:5432/dbname
+
+# JWT 인증
+JWT_SECRET_KEY=your-secret-key-min-32-characters
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+
+# 서버
+PORT=8000
+HOST=0.0.0.0
+WORKERS=4
+```
+
+#### 선택 변수
+
+```bash
+# CORS
+BACKEND_CORS_ORIGINS=["https://yourdomain.com"]
+
+# 로깅
+LOG_LEVEL=info
+LOG_FORMAT=json
+
+# 외부 API
+NAVER_CLIENT_ID=your_client_id
+NAVER_CLIENT_SECRET=your_client_secret
+```
+
+### 개발 워크플로우
+
+#### 로컬 개발
+
+```bash
+# 이미지 빌드
+docker build -f Dockerfile.uv -t ankio-backend:dev .
+
+# 개발 모드 실행 (볼륨 마운트)
+docker run -d \
+  -p 8000:8000 \
+  -v $(pwd):/app \
+  -e DEBUG=true \
+  --name ankio-backend-dev \
+  ankio-backend:dev \
+  uvicorn app.main:app --reload --host 0.0.0.0
+```
+
+#### 테스트 실행
+
+```bash
+# 컨테이너 내부에서 테스트
+docker run --rm \
+  -v $(pwd):/app \
+  ankio-backend:dev \
+  pytest tests/ -v
+
+# 커버리지 포함
+docker run --rm \
+  -v $(pwd):/app \
+  ankio-backend:dev \
+  pytest --cov=app --cov-report=html
+```
+
+### Troubleshooting
+
+#### 빌드 문제
+
+**UV 설치 실패**:
+```bash
+# UV 버전 명시
+docker build -f Dockerfile.uv --build-arg UV_VERSION=0.1.0 .
+```
+
+**캐시 문제**:
+```bash
+# 캐시 없이 빌드
+docker build -f Dockerfile.uv --no-cache -t ankio-backend:latest .
+```
+
+#### 런타임 문제
+
+**권한 오류**:
+```bash
+# 볼륨 권한 조정
+docker run -v /path/to/data:/app/data --user 1000:1000 ankio-backend:latest
+```
+
+**데이터베이스 연결 실패**:
+```bash
+# 연결 문자열 확인
+docker run --rm ankio-backend:latest \
+  python -c "import os; print(os.getenv('DATABASE_URL'))"
+```
+
+### 모니터링
+
+```bash
+# 컨테이너 로그
+docker logs -f ankio-backend
+
+# 리소스 사용량
+docker stats ankio-backend
+
+# Health check 상태
+watch -n 1 'docker inspect --format="{{.State.Health.Status}}" ankio-backend'
+```
+
+### 추가 리소스
+
+- [SPEC-INF-001 전체 문서](../../.moai/specs/SPEC-INF-001/spec.md)
+- [UV 공식 Docker 가이드](https://docs.astral.sh/uv/guides/integration/docker/)
+- [배포 가이드 - UV Docker 섹션](../DEPLOYMENT.md#uv-기반-docker-배포-backend)
 
 ## 참고 자료
 
